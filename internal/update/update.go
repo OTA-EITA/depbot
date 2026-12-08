@@ -80,6 +80,7 @@ func ApplyEdits(root string, edits []Edit) error {
 		if err != nil {
 			return err
 		}
+		//nolint:gosec // G703: path is root joined with a file found by scanning root, not outside input
 		if err := os.WriteFile(path, []byte(strings.Join(lines, "\n")), info.Mode().Perm()); err != nil {
 			return err
 		}
