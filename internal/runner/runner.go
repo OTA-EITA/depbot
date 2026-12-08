@@ -259,18 +259,28 @@ func changedFiles(root string, u update.Update) ([]github.File, error) {
 	return out, nil
 }
 
+// copyTree copies the regular files below src into dst. Files are read and
+// written through os.Root, so a path can never resolve outside src or dst.
 func copyTree(src, dst string) error {
-	return filepath.WalkDir(src, func(path string, d fs.DirEntry, err error) error {
+	srcRoot, err := os.OpenRoot(src)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = srcRoot.Close() }()
+	dstRoot, err := os.OpenRoot(dst)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = dstRoot.Close() }()
+	return fs.WalkDir(srcRoot.FS(), ".", func(rel string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
-		rel, _ := filepath.Rel(src, path)
 		if d.IsDir() && (d.Name() == ".git" || d.Name() == "node_modules") && rel != "." {
 			return filepath.SkipDir
 		}
-		target := filepath.Join(dst, rel)
 		if d.IsDir() {
-			return os.MkdirAll(target, 0o750)
+			return dstRoot.MkdirAll(rel, 0o750)
 		}
 		if !d.Type().IsRegular() {
 			return nil
@@ -279,11 +289,11 @@ func copyTree(src, dst string) error {
 		if err != nil {
 			return err
 		}
-		data, err := os.ReadFile(path) // #nosec G304 -- copying the repository being updated
+		data, err := srcRoot.ReadFile(rel)
 		if err != nil {
 			return err
 		}
-		return os.WriteFile(target, data, info.Mode().Perm())
+		return dstRoot.WriteFile(rel, data, info.Mode().Perm())
 	})
 }
 
